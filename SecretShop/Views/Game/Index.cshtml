@@ -1,0 +1,245 @@
+﻿@model SecretShop.Models.GameState
+
+@{
+    ViewData["Title"] = "Тайный ломбард";
+    var customer = Model.CurrentCustomer;
+    var revealedTags = customer?.Artifact.Tags.Where(t => t.IsRevealed).ToList();
+}
+
+<div class="pawnshop-app">
+    <header class="pawnshop-topbar">
+        <div class="brand-block">
+            <div class="brand-mark">✦</div>
+            <div>
+                <h1 class="brand-title">Тайный ломбард</h1>
+                <div class="brand-subtitle">Контора редкостей и сомнительных сделок</div>
+            </div>
+        </div>
+
+        <div class="shift-stats">
+            <div class="shift-stat">
+                <span>Рабочий день</span>
+                <strong>@Model.Day</strong>
+            </div>
+            <div class="shift-stat money-stat">
+                <span>Касса</span>
+                <strong>@Model.Money <small>₮</small></strong>
+            </div>
+            <div class="shift-stat">
+                <span>Очки осмотра</span>
+                <strong>@Model.InspectionPoints</strong>
+            </div>
+            <div class="shift-stat">
+                <span>Клиенты</span>
+                <strong>@Model.CustomersToday/@Model.CustomersPerDay</strong>
+            </div>
+        </div>
+
+        <div class="topbar-status">
+            Ежедневный сбор
+            <strong>@Model.DailyPayment монет</strong>
+        </div>
+    </header>
+
+    <div class="game-message">@Model.Message</div>
+
+    @if (Model.IsGameOver)
+    {
+        <section class="game-over-panel">
+            <div class="game-over-symbol">×</div>
+            <h2>Контора закрыта</h2>
+            <p>Вы не смогли внести обязательный платёж. Кредиторы опечатали помещение.</p>
+            <form method="post" action="@Url.Action("NewGame", "Game")">
+                @Html.AntiForgeryToken()
+                <button class="main-button">Открыть новую контору</button>
+            </form>
+        </section>
+    }
+    else if (customer != null)
+    {
+        <main class="game-layout">
+            <section class="scene-panel customer-panel">
+                <div class="panel-kicker">
+                    <span>01 / Посетитель</span>
+                    <span>Личность не проверена</span>
+                </div>
+
+                <div class="customer-card">
+                    <div class="customer-portrait"><span>КЛИЕНТ</span></div>
+                    <div>
+                        <h2 class="customer-name">@customer.Name</h2>
+                        <div class="customer-meta">Частный посетитель<br />Без предварительной записи</div>
+                    </div>
+                </div>
+
+                <div class="customer-dialogue">«@customer.Dialogue»</div>
+
+                <div class="offer-document">
+                    <div class="document-label">Заявленная стоимость</div>
+                    <div class="asking-price">@customer.AskingPrice <small>монет</small></div>
+                    <div class="patience-line">
+                        Терпение клиента:
+                        @for (int i = 0; i < 2; i++)
+                        {
+                            <span class="patience-dot @(i >= customer.Patience ? "empty" : "")"></span>
+                        }
+                    </div>
+
+                    <form method="post" action="@Url.Action("Offer", "Game")" class="offer-form">
+                        @Html.AntiForgeryToken()
+                        <input type="number" name="price" min="1" max="@Model.Money"
+                               value="@customer.AskingPrice" required />
+                        <button class="main-button" type="submit">Предложить цену</button>
+                    </form>
+
+                    <div class="customer-actions">
+                        <span class="document-label">Ваше предложение должно быть убедительным</span>
+                        <form method="post" action="@Url.Action("Refuse", "Game")">
+                            @Html.AntiForgeryToken()
+                            <button class="secondary-button" type="submit">Отказать</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <section class="scene-panel desk-panel">
+                <div class="desk-heading">
+                    <h2>02 / Стол экспертизы</h2>
+                    <span>Перетаскивайте предметы мышью</span>
+                </div>
+
+                <div class="desk-surface" id="deskSurface">
+                    <div class="artifact-stage">
+                        <span class="stage-caption">Предмет клиента</span>
+                        <div class="artifact-object" id="artifactObject" role="button" tabindex="0" aria-label="Артефакт. Нажмите или перетащите его на инструмент"
+                             title="Зажмите левую кнопку мыши и перетащите предмет">
+                            <div class="artifact-seal">✧</div>
+                            <strong>@customer.Artifact.Name</strong>
+                            <small>Лот № @customer.Artifact.Id.ToString("N").Substring(0, 6).ToUpper()</small>
+                            <span class="drag-hint">⠿ Перетащить предмет</span>
+                        </div>
+                    </div>
+
+                    <div class="inspection-mat" id="inspectionMat">
+                        <div class="mat-icon">▦</div>
+                        <strong>Экспертная подложка</strong>
+                        <span>Перетащите сюда артефакт, чтобы разместить его на столе.</span>
+                    </div>
+                </div>
+
+                <div class="tool-drawer">
+                    <div class="tool-drawer-heading">
+                        <span>Инструменты эксперта</span>
+                        <small>Перетащите инструмент на предмет или предмет на инструмент</small>
+                    </div>
+
+                    <div class="tool-grid">
+                        <button type="button" class="tool-card" data-tool-id="magnifier" aria-label="Использовать лупу">
+                            <span class="tool-icon">⌕</span>
+                            <strong>Лупа</strong>
+                            <small>Мелкие детали · 1 очко</small>
+                        </button>
+                        <button type="button" class="tool-card" data-tool-id="uv" aria-label="Использовать УФ-фонарь">
+                            <span class="tool-icon">☼</span>
+                            <strong>УФ-фонарь</strong>
+                            <small>Магические следы · 2 очка</small>
+                        </button>
+                        <button type="button" class="tool-card" data-tool-id="scales" aria-label="Использовать весы">
+                            <span class="tool-icon">⚖</span>
+                            <strong>Весы</strong>
+                            <small>Материал и состав · 1 очко</small>
+                        </button>
+                        <button type="button" class="tool-card" data-tool-id="catalog" aria-label="Использовать каталог">
+                            <span class="tool-icon">▤</span>
+                            <strong>Каталог</strong>
+                            <small>Происхождение · 2 очка</small>
+                        </button>
+                    </div>
+                    <p class="tool-feedback" id="toolFeedback" aria-live="polite">Нажмите инструмент или перетащите его на предмет.</p>
+                    <p class="inspection-hint">Можно перетащить предмет на инструмент или инструмент на предмет. Нажатие на инструмент тоже запускает экспертизу.</p>
+                </div>
+
+                @if (revealedTags != null && revealedTags.Count > 0)
+                {
+                    <div class="findings-panel">
+                        <h3 class="findings-heading">Записи экспертизы</h3>
+                        @foreach (var tag in revealedTags)
+                        {
+                            <div class="finding-row">
+                                <span class="finding-mark">✦</span>
+                                <div>
+                                    <strong>@tag.Name</strong>
+                                    <p>@tag.Description</p>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        </main>
+
+        <form id="inspectForm" method="post" action="@Url.Action("Inspect", "Game")" class="hidden-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="toolId" name="toolId" />
+        </form>
+    }
+    else
+    {
+        <section class="waiting-panel">
+            <div class="waiting-symbol">⌛</div>
+            @if (Model.CustomersToday < Model.CustomersPerDay)
+            {
+                <h2>За дверью кто-то ожидает</h2>
+                <p>Стол очищен. Можно принимать следующего посетителя и осматривать его товар.</p>
+                <form method="post" action="@Url.Action("NextCustomer", "Game")">
+                    @Html.AntiForgeryToken()
+                    <button class="main-button" type="submit">Пригласить следующего клиента</button>
+                </form>
+            }
+            else
+            {
+                <h2>Рабочий день окончен</h2>
+                <p>Все посетители обслужены. Пора рассчитаться с кредиторами и закрыть контору до утра.</p>
+                <form method="post" action="@Url.Action("FinishDay", "Game")">
+                    @Html.AntiForgeryToken()
+                    <button class="main-button" type="submit">Завершить день · @Model.DailyPayment монет</button>
+                </form>
+            }
+        </section>
+    }
+
+    <section class="inventory-panel">
+        <div class="inventory-header">
+            <h2>Хранилище конфиската</h2>
+            <span>@Model.Inventory.Count предметов на хранении</span>
+        </div>
+
+        @if (Model.Inventory.Count == 0)
+        {
+            <div class="inventory-empty">Пока пусто. Удачная сделка пополнит ваши запасы.</div>
+        }
+        else
+        {
+            <div class="inventory-list">
+                @foreach (var artifact in Model.Inventory)
+                {
+                    <div class="inventory-item">
+                        <div>
+                            <strong>@artifact.Name</strong>
+                            <p>@artifact.Description</p>
+                        </div>
+                        <form method="post" action="@Url.Action("Sell", "Game")">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="artifactId" value="@artifact.Id" />
+                            <button class="sell-button" type="submit">Продать</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/pawnshop-drag.js" asp-append-version="true"></script>
+}
